@@ -629,6 +629,7 @@
 
 .deadline-card__deadline {
   display: grid;
+  text-align: left;
   grid-template-columns: 6.4rem auto minmax(0, 1fr) max-content;
   align-items: center;
   gap: 0.38rem;
@@ -644,6 +645,11 @@
   grid-template-columns: 2.15rem minmax(0, 1fr) max-content;
   gap: 0.34rem;
   padding: 0.16rem 0.34rem;
+}
+
+.deadline-card__deadline--elapsed .deadline-card__deadline-label,
+.deadline-card__deadline--elapsed .deadline-card__deadline-date > * {
+  text-decoration-line: line-through;
 }
 
 .deadline-card--ongoing .deadline-card__deadline--elapsed {
@@ -749,7 +755,10 @@
   color: var(--body-font-color);
   font-size: 0.92rem;
   font-family: inherit;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  max-width: 100%;
   min-width: 0;
 }
 
@@ -769,6 +778,7 @@
 
 .deadline-card__deadline-date {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.24rem;
   color: inherit;
@@ -834,14 +844,20 @@
 .deadline-card__note {
   margin: 0.72rem 0 0;
   color: var(--gray-500);
+  text-align: left;
   line-height: 1.6;
 }
 
-@container deadline-card (max-width: 27rem) {
+@container deadline-card (max-width: 34rem) {
   .deadline-card__deadline {
-    grid-template-columns: 1fr;
-    align-items: flex-start;
-    gap: 0.18rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.28rem 0.45rem;
+    padding-block: 0.34rem;
+  }
+
+  .deadline-card__deadline-label {
+    grid-column: 1 / -1;
   }
 
   .deadline-card__deadline-groups {
@@ -857,7 +873,7 @@
   }
 
   .deadline-card__deadline-badge {
-    justify-self: start;
+    justify-self: end;
   }
 }
 

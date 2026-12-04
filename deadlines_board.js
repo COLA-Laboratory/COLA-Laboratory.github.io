@@ -103,10 +103,14 @@
 
         const hasExactTime = Boolean(deadline.time_label && deadline.time_24 && deadline.utc_offset);
         const timeLabel = deadline.time_label || "";
+        const utcOffsetMinutes = getUtcOffsetMinutes(deadline.utc_offset);
         const displayDateObject = new Date(deadline.date + "T00:00:00");
+        const dayDateObject = utcOffsetMinutes === null
+          ? displayDateObject
+          : new Date(deadline.date + "T00:00:00" + deadline.utc_offset);
         const dateObject = hasExactTime
           ? buildDeadlineDateObject(deadline.date, deadline.time_24, deadline.utc_offset)
-          : new Date(deadline.date + "T23:59:59");
+          : new Date(deadline.date + "T24:00:00" + (utcOffsetMinutes === null ? "" : deadline.utc_offset));
 
         return {
           label: deadline.label || "Deadline",
@@ -115,7 +119,8 @@
           year: Number(String(deadline.date).slice(0, 4)),
           timeLabel: timeLabel,
           hasExactTime: hasExactTime,
-          dayTimestamp: displayDateObject.getTime(),
+          utcOffsetMinutes: utcOffsetMinutes,
+          dayTimestamp: dayDateObject.getTime(),
           displayDateObject: displayDateObject,
           dateObject: dateObject,
           timestamp: dateObject.getTime()
@@ -213,7 +218,7 @@
       .map(function (conference) {
         const nextDeadline =
           conference.deadlines.find(function (deadline) {
-            return !deadline.isPending && deadline.timestamp >= nowTimestamp;
+            return !deadline.isPending && deadline.timestamp > nowTimestamp;
           }) || null;
         const datedDeadlines = conference.deadlines.filter((deadline) => !deadline.isPending);
         const latestDeadline = datedDeadlines[datedDeadlines.length - 1] || null;
@@ -571,7 +576,7 @@
 
   function renderDeadlineItem(deadline, now, displayLabel, options) {
     const config = options || {};
-    const isElapsed = !deadline.isPending && deadline.timestamp < now.getTime();
+    const isElapsed = !deadline.isPending && deadline.timestamp <= now.getTime();
     const countdownLabel = getCountdownLabel(deadline, now);
     const countdownBadge = countdownLabel
       ? '<span class="deadline-card__deadline-badge" data-deadline-timestamp="' +
@@ -580,6 +585,8 @@
         deadline.dayTimestamp +
         '" data-has-exact-time="' +
         (deadline.hasExactTime ? "true" : "false") +
+        '" data-utc-offset-minutes="' +
+        (deadline.utcOffsetMinutes === null ? "" : deadline.utcOffsetMinutes) +
         '">' +
         escapeHtml(countdownLabel) +
         "</span>"
@@ -760,9 +767,8 @@
       return formatClock(hours) + ":" + formatClock(minutes) + ":" + formatClock(seconds);
     }
 
-    const startOfToday = new Date(now);
-    startOfToday.setHours(0, 0, 0, 0);
-    const daysLeft = Math.round((deadline.dayTimestamp - startOfToday.getTime()) / 86400000);
+    const startOfTodayTimestamp = getStartOfDayTimestamp(now, deadline.utcOffsetMinutes);
+    const daysLeft = Math.round((deadline.dayTimestamp - startOfTodayTimestamp) / 86400000);
 
     if (daysLeft < 0) {
       return "";
@@ -789,7 +795,9 @@
     const parts = normalized.split(/\s+/);
 
     if (parts.length === 1) {
-      return { time: normalized, zone: "" };
+      return /^AOE$/i.test(normalized)
+        ? { time: "", zone: normalized }
+        : { time: normalized, zone: "" };
     }
 
     return {
@@ -802,6 +810,32 @@
     return new Date(date + "T" + time24 + ":00" + utcOffset);
   }
 
+  function getUtcOffsetMinutes(utcOffset) {
+    const match = String(utcOffset || "").match(/^([+-])(\d{2}):([0-5]\d)$/);
+
+    if (!match || Number(match[2]) > 23) {
+      return null;
+    }
+
+    const minutes = Number(match[2]) * 60 + Number(match[3]);
+    return match[1] === "-" ? -minutes : minutes;
+  }
+
+  function getStartOfDayTimestamp(now, utcOffsetMinutes) {
+    const startOfToday = new Date(now);
+
+    if (!Number.isFinite(utcOffsetMinutes)) {
+      startOfToday.setHours(0, 0, 0, 0);
+      return startOfToday.getTime();
+    }
+
+    // Compare calendar dates in the declared timezone without inventing a clock time.
+    const offsetMilliseconds = utcOffsetMinutes * 60000;
+    startOfToday.setTime(startOfToday.getTime() + offsetMilliseconds);
+    startOfToday.setUTCHours(0, 0, 0, 0);
+    return startOfToday.getTime() - offsetMilliseconds;
+  }
+
   function updateLiveCountdowns() {
     const badges = board.querySelectorAll(".deadline-card__deadline-badge[data-deadline-timestamp]");
     const now = new Date();
@@ -811,7 +845,10 @@
       const deadline = {
         timestamp: Number(badge.dataset.deadlineTimestamp),
         dayTimestamp: Number(badge.dataset.dayTimestamp),
-        hasExactTime: badge.dataset.hasExactTime === "true"
+        hasExactTime: badge.dataset.hasExactTime === "true",
+        utcOffsetMinutes: badge.dataset.utcOffsetMinutes
+          ? Number(badge.dataset.utcOffsetMinutes)
+          : null
       };
       const nextLabel = getCountdownLabel(deadline, now);
 
